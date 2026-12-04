@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  # fork 专用：允许在 Actions 页面手动触发（仅存在于 fork 的 main 分支，不随 PR 提交上游）。
+  workflow_dispatch:
 
 concurrency:
   group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
