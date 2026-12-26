@@ -147,6 +147,8 @@ impl CoreSettingsService {
         let manager = self.manager().await?;
         let manager = manager.lock().await;
         self.repair_network_if_needed(manager.get())?;
+        // 设置文件可能被其他进程改过：每次操作都把当前的连接数上限交给下载引擎。
+        apply_download_limits(manager.get());
         Ok(manager)
     }
 
@@ -223,6 +225,7 @@ impl CoreSettingsService {
             build_general_group(),
             build_server_defaults_group(),
             build_console_group(),
+            build_automation_group(),
             build_appearance_group(),
             build_window_group(),
             build_developer_group(),
@@ -291,6 +294,7 @@ impl SettingsService for CoreSettingsService {
             .await
             .map_err(SettingsError::from)
             .map_err(Self::contract_error)?;
+        apply_download_limits(&result.settings);
         self.commit_proxy_change(prepared, &previous_proxy, &result.settings.proxy)
             .map_err(Self::contract_error)?;
         Ok(result)
@@ -318,6 +322,7 @@ impl SettingsService for CoreSettingsService {
             .await
             .map_err(SettingsError::from)
             .map_err(Self::contract_error)?;
+        apply_download_limits(&result.settings);
         self.commit_proxy_change(prepared, &previous_proxy, &result.settings.proxy)
             .map_err(Self::contract_error)?;
         Ok(result)
@@ -338,6 +343,7 @@ impl SettingsService for CoreSettingsService {
             .await
             .map_err(SettingsError::from)
             .map_err(Self::contract_error)?;
+        apply_download_limits(&settings);
         if settings.proxy != previous_proxy {
             let prepared = match prepared {
                 Some(prepared) => prepared,
@@ -390,10 +396,16 @@ impl SettingsService for CoreSettingsService {
             .await
             .map_err(SettingsError::from)
             .map_err(Self::contract_error)?;
+        apply_download_limits(&result.settings);
         self.commit_proxy_change(prepared, &previous_proxy, &result.settings.proxy)
             .map_err(Self::contract_error)?;
         Ok(result)
     }
+}
+
+/// 把设置里的下载连接数上限交给下载引擎；对新开的连接立刻生效。
+fn apply_download_limits(settings: &AppSettings) {
+    sealantern_infra::download::apply_connection_limits(settings.download_connections);
 }
 
 /// 构建常规设置分组。
@@ -534,6 +546,25 @@ fn build_server_defaults_group() -> SettingsGroupInfo {
                 options: vec![],
             },
         ],
+    }
+}
+
+/// 构建自动任务设置分组。
+fn build_automation_group() -> SettingsGroupInfo {
+    SettingsGroupInfo {
+        id: "Automation".to_string(),
+        display_name: "settings.group_automation".to_string(),
+        description: "settings.group_automation_desc".to_string(),
+        entries: vec![SettingsEntry {
+            id: "automation_skip_keep".to_string(),
+            display_name: "settings.automation_skip_keep".to_string(),
+            description: "settings.automation_skip_keep_desc".to_string(),
+            entry_type: SettingsEntryType::Integer,
+            required: false,
+            has_value: true,
+            default_value: Some("500".to_string()),
+            options: vec![],
+        }],
     }
 }
 
